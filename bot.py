@@ -24,10 +24,10 @@ def scarica_calendario_oggi():
             data_ev = ev.get("date", "")[:10]
             valuta = ev.get("country", "")
             impatto = ev.get("impact", "")
-            if data_ev == oggi and valuta in ["EUR", "GBP", "USD"] and impatto in ["High", "Medium"]:
+            if data_ev == oggi and valuta in ["EUR", "GBP", "USD"] and impatto in ["High", "Medium", "Holiday"]:
                 ora = ev.get("date", "")[11:16]
                 rilevanti.append(f"{ora} UTC - {valuta} ({impatto}): {ev.get('title', '')}")
-        return "\n".join(rilevanti) if rilevanti else "Nessuna news ad alto/medio impatto oggi per EUR, GBP, USD."
+        return "\n".join(rilevanti) if rilevanti else "Nessuna news ad alto/medio impatto o festivita oggi per EUR, GBP, USD."
     except Exception as e:
         return f"Errore calendario: {e}"
 
@@ -83,9 +83,10 @@ def chiedi_a_gemini(medie_vol, calendario, solo_alert=False):
             "Calendario economico oggi (orari in UTC):\n"
             f"{calendario}\n\n"
             "Regole logiche fisse da seguire sempre:\n"
-            "1. Sessione Europea (mattina): se l'indice di volatilita e' inferiore a 1.05 e non ci sono news High Impact al mattino, indica LATERALITA'. Altrimenti indica VOLATILITA'.\n"
-            "2. Apertura America (pomeriggio/sera, dopo le 12:30 UTC): indica VOLATILITA' SOLO SE nel calendario ci sono news High Impact USD/EUR/GBP nel pomeriggio oppure se l'indice attuale e' gia' sopra 1.15. In assenza di news pomeridiane ad alto impatto e con indice sotto 1.15, indica sempre LATERALITA' / MOVIMENTI CONTENUTI.\n"
-            "3. Scrivi 2-3 righe chiare per valuta usando emoji pulite e senza asterischi doppi."
+            "1. FESTIVITA (Holiday): Se nel calendario compare 'Holiday' per USD, EUR o GBP, segnalalo subito esplicitamente (es. 'Mercati USA chiusi per festivita') indicando liquidita ridotta e movimenti contenuti.\n"
+            "2. Sessione Europea (mattina): se l'indice di volatilita e' inferiore a 1.05 e non ci sono news High Impact al mattino, indica LATERALITA'. Altrimenti indica VOLATILITA'.\n"
+            "3. Apertura America (pomeriggio/sera, dopo le 12:30 UTC): indica VOLATILITA' SOLO SE nel calendario ci sono news High Impact USD/EUR/GBP nel pomeriggio oppure se l'indice attuale e' gia' sopra 1.15 (e non e' festa in USA). In assenza di news pomeridiane ad alto impatto e con indice sotto 1.15, indica sempre LATERALITA' / MOVIMENTI CONTENUTI.\n"
+            "4. Scrivi 2-3 righe chiare per valuta usando emoji pulite e senza asterischi doppi."
         )
 
     for modello in ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash"]:
@@ -122,12 +123,10 @@ if __name__ == "__main__":
         cal = scarica_calendario_oggi()
         print("Ora UTC:", ora_utc, "Minuto:", minuto_utc, "| Medie volatilita:", medie)
 
-        # Alle 05:00 UTC (06:00 Italia, entro i primi 15 minuti) manda il briefing completo
         if ora_utc == 5 and minuto_utc < 15:
             messaggio = chiedi_a_gemini(medie, cal, solo_alert=False)
             invia_telegram(messaggio)
         else:
-            # In tutti gli altri orari manda messaggio SOLO SE una valuta supera 1.25
             esplosioni = {k: v for k, v in medie.items() if v > 1.25}
             if esplosioni:
                 messaggio = chiedi_a_gemini(medie, cal, solo_alert=True)
